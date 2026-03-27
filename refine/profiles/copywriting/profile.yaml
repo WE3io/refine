@@ -1,0 +1,92 @@
+name: copywriting
+description: "Short-form persuasive writing: pitches, taglines, positioning, brand copy"
+version: 1
+
+axes:
+  precision:
+    description: "Every sentence earns its place. No padding, no redundancy, no filler. Economy of language, not brevity for its own sake."
+    levels:
+      1: "Bloated — filler phrases, redundant clauses, words that serve no purpose"
+      2: "Loose — some padding, could lose 20%+ without losing meaning"
+      3: "Tight — nearly every word earns its place, minor trims possible"
+      4: "Surgical — nothing can be cut without losing meaning or impact"
+    target: 3
+    weight: 1.2
+    hard_fail: false
+
+  constraint_compliance:
+    description: "The output follows every hard rule in the user's brief — naming conventions, things not to claim, framing restrictions, factual constraints."
+    levels:
+      1: "Multiple constraint violations — ignores key rules from the brief"
+      2: "Partial compliance — some constraints missed or loosely interpreted"
+      3: "Fully compliant — all stated constraints respected"
+      4: "Fully compliant and demonstrates awareness of implicit constraints (tone, context, audience expectations)"
+    target: 3
+    weight: 1.0
+    hard_fail: true
+
+  audience_fit:
+    description: "The target listener would recognise their reality in this. Speaks to their actual situation, not a marketer's abstraction of it."
+    levels:
+      1: "Generic — could be addressed to anyone, no audience signal"
+      2: "Demographic targeting — uses the right buzzwords but doesn't demonstrate understanding"
+      3: "Resonant — reflects the audience's actual situation, challenges, or aspirations"
+      4: "Insider — the audience feels this was written by someone who knows their world"
+    target: 3
+    weight: 1.0
+    hard_fail: false
+
+  distinctiveness:
+    description: "When multiple variants are requested, each sounds meaningfully different. When a single piece is requested, it doesn't sound like generic AI copy."
+    levels:
+      1: "Generic — interchangeable with any AI-generated copy on the same topic"
+      2: "Lightly differentiated — different words, same underlying strategy"
+      3: "Meaningfully distinct — different angle, strategy, or framing"
+      4: "Boldly distinct — each variant is a genuinely different creative approach"
+    target: 3
+    weight: 0.8
+    hard_fail: false
+
+  coherence:
+    description: "The piece holds together — tone is consistent, claims don't contradict each other, the arc (if any) resolves."
+    levels:
+      1: "Disjointed — tone shifts, claims contradict, no throughline"
+      2: "Mostly consistent — minor tonal wobbles or logical seams"
+      3: "Cohesive — consistent voice, claims align, reads as one piece"
+      4: "Seamless — every element reinforces the others, nothing jars"
+    target: 3
+    weight: 0.8
+    hard_fail: false
+
+decomposition:
+  strategy: "constraint_map"
+  max_sub_tasks: 6
+
+loop:
+  max_iterations: 3
+  diminishing_returns_threshold: 0.05
+  diminishing_returns_patience: 1
+  refinement_style: "eliminative"
+  min_target_floor: 2
+
+models:
+  generation:
+    provider: "anthropic"
+    model: "claude-sonnet-4-6"
+    temperature: 0.9
+    max_tokens: 2048
+  evaluation:
+    provider: "anthropic"
+    model: "claude-haiku-4-5"
+    temperature: 0.1
+    max_tokens: 2048
+  synthesis:
+    provider: "anthropic"
+    model: "claude-sonnet-4-6"
+    temperature: 0.3
+    max_tokens: 2048
+
+budget:
+  max_per_iteration_usd: 0.30
+  max_per_loop_usd: 1.50
+  escalation_strategy: "fixed"

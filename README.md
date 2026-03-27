@@ -40,7 +40,7 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 refine [PROMPT] [OPTIONS]
 ```
 
-### Basic examples
+### Research (deep-research profile, default)
 
 ```bash
 # Research task with default settings
@@ -54,6 +54,22 @@ refine "Develop a market entry strategy for UK fintech" --tier thorough
 
 # Save to file
 refine "State of WebAssembly adoption in 2026" -o report.md
+```
+
+### Copywriting (copywriting profile)
+
+```bash
+# Elevator pitch
+refine "Write a 100-word elevator pitch for Indstry, a B2B SaaS product that helps manufacturing companies track machine downtime" --profile copywriting
+
+# Multiple variants
+refine "Write 3 tagline variants for a fintech app targeting Gen Z: one punchy, one warm, one investor-facing" --profile copywriting
+
+# Quick first draft — generate + evaluate, no refinement
+refine "Write a launch email subject line for our new API product" --profile copywriting --tier quick
+
+# High-stakes copy with more refinement passes
+refine "Write the hero copy for our Series B fundraise landing page" --profile copywriting --tier thorough -o hero-copy.md
 ```
 
 ### Working with files
@@ -95,13 +111,45 @@ refine "..." --model claude-haiku-4-5
 | `--quiet` | `-q` | Suppress progress, output result only |
 | `--force` | | Skip pre-flight checks (input size warnings) |
 
+## Profiles
+
+Profiles define what the tool evaluates, how it decomposes tasks, and what "good" looks like. Each profile ships with its own axes, prompt templates, and budget defaults.
+
+### `deep-research` (default)
+
+Multi-source research synthesis with evidence grading. Decomposes via question tree, refines additively, produces structured reports.
+
+| Axis | Weight | Hard-fail | What it measures |
+|---|---|---|---|
+| Coverage | 1.0 | No | Has the question space been fully explored? |
+| Evidence Quality | 1.2 | Yes | Are claims supported by credible sources? |
+| Coherence | 1.0 | No | Is the argument internally consistent? |
+| Depth | 0.8 | No | Does the analysis go beyond surface-level? |
+| Actionability | 0.8 | No | Can the reader act on the findings? |
+
+### `copywriting`
+
+Short-form persuasive writing: pitches, taglines, positioning, brand copy. Decomposes via constraint mapping (extracts rules from the brief, identifies variants), refines eliminatively (cuts rather than adds), produces copy directly with no strategic scaffolding.
+
+| Axis | Weight | Hard-fail | What it measures |
+|---|---|---|---|
+| Precision | 1.2 | No | Every sentence earns its place — no padding, no filler |
+| Constraint Compliance | 1.0 | Yes | Follows every hard rule in the brief (naming, claims, format) |
+| Audience Fit | 1.0 | No | The target listener recognises their reality in this |
+| Distinctiveness | 0.8 | No | Variants sound meaningfully different, not just reworded |
+| Coherence | 0.8 | No | Tone is consistent, claims don't contradict each other |
+
+Hard-fail axes must pass before the loop can exit, regardless of other scores.
+
 ## Quality tiers
+
+Tiers adjust targets, iteration caps, and budgets relative to the profile's base values:
 
 | Tier | Targets | Max iterations | Budget | Use when |
 |---|---|---|---|---|
 | `quick` | Default - 1 (floor: 2) | 2 | 50% of base | Speed matters more than polish |
-| `standard` | As defined in profile | 5 | 100% of base | Normal use |
-| `thorough` | Default + 1 (cap: 4) | 8 | 200% of base | High-stakes output worth the spend |
+| `standard` | As defined in profile | base | 100% of base | Normal use |
+| `thorough` | Default + 1 (cap: 4) | base × 1.5 | 200% of base | High-stakes output worth the spend |
 
 ## How it works
 
@@ -121,18 +169,6 @@ The loop terminates when:
 2. Cost budget is exhausted
 3. Improvement plateaus for 2 consecutive iterations
 4. Maximum iterations reached
-
-## Evaluation axes (deep-research profile)
-
-| Axis | Weight | Hard-fail | What it measures |
-|---|---|---|---|
-| Coverage | 1.0 | No | Has the question space been fully explored? |
-| Evidence Quality | 1.2 | Yes | Are claims supported by credible sources? |
-| Coherence | 1.0 | No | Is the argument internally consistent? |
-| Depth | 0.8 | No | Does the analysis go beyond surface-level? |
-| Actionability | 0.8 | No | Can the reader act on the findings? |
-
-Hard-fail axes must pass before the loop can exit, regardless of other scores.
 
 ## Output
 
@@ -188,13 +224,12 @@ pytest tests/test_auditor.py   # just the convergence detector tests
 │   │   ├── trace.py              # Audit trail models
 │   │   └── cost.py               # Cost tracking + pricing
 │   └── profiles/
-│       └── deep-research/
-│           ├── profile.yaml      # Axes, models, budget, loop config
-│           ├── decomposition.md  # Decomposition prompt template
-│           ├── generation.md     # Initial generation prompt template
-│           ├── refinement.md     # Targeted refinement prompt template
-│           ├── evaluation.md     # Multi-axis evaluation prompt template
-│           └── synthesis.md      # Final assembly prompt template
+│       ├── deep-research/        # Research synthesis profile
+│       │   ├── profile.yaml      # Axes, models, budget, loop config
+│       │   └── *.md              # 5 prompt templates (decomposition, generation, evaluation, refinement, synthesis)
+│       └── copywriting/          # Short-form persuasive writing profile
+│           ├── profile.yaml
+│           └── *.md              # 5 prompt templates (same interface, different instructions)
 ├── tests/
 │   ├── test_auditor.py           # Convergence detection tests
 │   ├── test_context.py           # Context window management tests
