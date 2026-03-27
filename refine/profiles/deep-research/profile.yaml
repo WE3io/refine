@@ -1,0 +1,92 @@
+name: deep-research
+description: "Multi-source research synthesis with evidence grading"
+version: 1
+
+axes:
+  coverage:
+    description: "Has the question space been fully explored?"
+    levels:
+      1: "Major sub-topics missing"
+      2: "Core topics covered, gaps in secondary areas"
+      3: "Comprehensive coverage, minor gaps only"
+      4: "Exhaustive — no significant gaps identifiable"
+    target: 3
+    weight: 1.0
+    hard_fail: false
+
+  evidence_quality:
+    description: "Are claims supported by credible sources?"
+    levels:
+      1: "Unsupported assertions dominate"
+      2: "Some claims supported, many without evidence"
+      3: "Most claims supported, sources cited"
+      4: "All significant claims evidenced, source quality assessed"
+    target: 3
+    weight: 1.2
+    hard_fail: true
+
+  coherence:
+    description: "Is the argument internally consistent?"
+    levels:
+      1: "Contradictions present, logic gaps"
+      2: "Mostly consistent, minor contradictions"
+      3: "Internally consistent, well-structured"
+      4: "Rigorously coherent, contradictions explicitly addressed"
+    target: 3
+    weight: 1.0
+    hard_fail: false
+
+  depth:
+    description: "Does the analysis go beyond surface-level?"
+    levels:
+      1: "Surface-level summary only"
+      2: "Some analysis beyond description"
+      3: "Substantive analysis with original synthesis"
+      4: "Deep analysis revealing non-obvious insights"
+    target: 2
+    weight: 0.8
+    hard_fail: false
+
+  actionability:
+    description: "Can the reader act on the findings?"
+    levels:
+      1: "Purely descriptive, no implications drawn"
+      2: "Some implications noted"
+      3: "Clear recommendations with rationale"
+      4: "Prioritised, context-specific recommendations"
+    target: 2
+    weight: 0.8
+    hard_fail: false
+
+decomposition:
+  strategy: "question_tree"
+  max_sub_tasks: 8
+
+loop:
+  max_iterations: 5
+  diminishing_returns_threshold: 0.05
+  diminishing_returns_patience: 2
+  refinement_style: "additive"
+  min_target_floor: 2
+
+models:
+  generation:
+    provider: "anthropic"
+    model: "claude-sonnet-4-6"
+    temperature: 0.7
+    max_tokens: 4096
+  evaluation:
+    provider: "anthropic"
+    model: "claude-haiku-4-5"
+    temperature: 0.1
+    max_tokens: 4096
+  synthesis:
+    provider: "anthropic"
+    model: "claude-sonnet-4-6"
+    temperature: 0.3
+    max_tokens: 8192
+
+budget:
+  max_per_iteration_usd: 0.50
+  max_per_loop_usd: 3.00
+  escalation_strategy: "start_cheap"

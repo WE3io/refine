@@ -18,8 +18,11 @@ venv/
 .refine/
 
 # Test / e2e outputs
-test-output.md
+test-output*.md
 e2e-test-*.md
+
+# Pytest
+.pytest_cache/
 
 # IDE
 .idea/

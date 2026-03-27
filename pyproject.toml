@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "refine"
+version = "0.1.0"
+description = "CLI refinement loop orchestrator for complex cognitive tasks"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [
+    { name = "Sunil Parekh" },
+]
+dependencies = [
+    "pydantic>=2.10,<3",
+    "pydantic-ai>=1.70,<2",
+    "anthropic>=0.86",
+    "pydantic-settings>=2.0,<3",
+    "typer>=0.15,<1",
+    "rich>=13.0,<14",
+    "structlog>=24.0,<26",
+    "jinja2>=3.1,<4",
+    "pyyaml>=6.0,<7",
+    "tiktoken>=0.8,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<9",
+    "pytest-asyncio>=0.24,<1",
+    "pytest-cov>=6.0,<7",
+    "ruff>=0.8,<1",
+]
+
+[project.scripts]
+refine = "refine.cli:app"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "TCH"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

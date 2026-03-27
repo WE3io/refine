@@ -18,14 +18,17 @@ pip install -e ".[dev]"
 
 ## Authentication
 
-`refine` resolves Anthropic credentials in this order:
+`refine` resolves Anthropic credentials using a three-tier cascade:
 
-1. `ANTHROPIC_API_KEY` environment variable (standard API key)
-2. `CLAUDE_CODE_OAUTH_TOKEN` (automatic when running inside Claude Code)
+| Priority | Source | How it's used |
+|---|---|---|
+| 1 | `ANTHROPIC_API_KEY` | Standard PydanticAI agent |
+| 2 | `ANTHROPIC_AUTH_TOKEN` | PydanticAI via `AsyncAnthropic(auth_token=...)` |
+| 3 | `claude` CLI on PATH | Shells out to `claude -p` (uses Claude Code's own auth) |
 
-If running inside Claude Code or Claude Desktop, auth is automatic — no setup needed. Note that OAuth tokens may have limited model access (e.g. only `claude-haiku-4-5`). Use `--model claude-haiku-4-5` if you hit model errors, or set a full API key for access to Sonnet/Opus.
+**Inside Claude Code / Claude Desktop:** auth is automatic — the tool detects the CLI and uses it as a fallback when no API key is set.
 
-For standalone use with full model access:
+**Standalone use with full model access:**
 
 ```bash
 export ANTHROPIC_API_KEY="sk-ant-..."
@@ -61,9 +64,6 @@ refine --input draft.md
 
 # Analyse a document with a specific question
 refine "Evaluate this against current market conditions" --input business-plan.md
-
-# Pipe from stdin
-cat brief.md | refine --profile deep-research
 ```
 
 ### Controlling cost and iterations
@@ -157,7 +157,7 @@ Every run also writes a full JSON audit trail to `.refine/logs/`.
 ## Tests
 
 ```bash
-pytest              # run all 47 tests
+pytest              # run all tests
 pytest -v           # verbose output
 pytest tests/test_auditor.py   # just the convergence detector tests
 ```
@@ -165,26 +165,46 @@ pytest tests/test_auditor.py   # just the convergence detector tests
 ## Project structure
 
 ```
-refine/
-├── cli.py                    # CLI entry point (Typer + Rich)
-├── config.py                 # Settings, API key resolution
-├── errors.py                 # Error types
-├── engine/
-│   ├── loop.py               # Core refinement loop orchestrator
-│   ├── decomposer.py         # Task decomposition (setup)
-│   ├── generator.py          # Generation + refinement
-│   ├── evaluator.py          # Multi-axis evaluation
-│   ├── auditor.py            # Convergence detection (deterministic)
-│   ├── synthesiser.py        # Final assembly (teardown)
-│   ├── context.py            # Context window management
-│   ├── llm.py                # LLM call abstraction + retries
-│   └── templates.py          # Jinja2 template rendering
-├── models/
-│   ├── evaluation.py         # EvaluationResult, AxisEvaluation
-│   ├── decomposition.py      # DecompositionResult, SubTask
-│   ├── profile.py            # Profile config + loading
-│   ├── trace.py              # Audit trail models
-│   └── cost.py               # Cost tracking + pricing
-└── profiles/
-    └── deep-research/        # Built-in profile (YAML + 5 prompt templates)
+.
+├── refine/
+│   ├── __init__.py
+│   ├── cli.py                    # CLI entry point (Typer + Rich)
+│   ├── config.py                 # Settings, auth resolution, env loading
+│   ├── errors.py                 # Error types
+│   ├── engine/
+│   │   ├── loop.py               # Core refinement loop orchestrator
+│   │   ├── decomposer.py         # Task decomposition (setup)
+│   │   ├── generator.py          # Generation + refinement
+│   │   ├── evaluator.py          # Multi-axis evaluation
+│   │   ├── auditor.py            # Convergence detection (deterministic)
+│   │   ├── synthesiser.py        # Final assembly (teardown)
+│   │   ├── context.py            # Context window management
+│   │   ├── llm.py                # LLM abstraction (PydanticAI + claude -p fallback)
+│   │   └── templates.py          # Jinja2 template rendering
+│   ├── models/
+│   │   ├── evaluation.py         # EvaluationResult, AxisEvaluation
+│   │   ├── decomposition.py      # DecompositionResult, SubTask
+│   │   ├── profile.py            # Profile config + loading
+│   │   ├── trace.py              # Audit trail models
+│   │   └── cost.py               # Cost tracking + pricing
+│   └── profiles/
+│       └── deep-research/
+│           ├── profile.yaml      # Axes, models, budget, loop config
+│           ├── decomposition.md  # Decomposition prompt template
+│           ├── generation.md     # Initial generation prompt template
+│           ├── refinement.md     # Targeted refinement prompt template
+│           ├── evaluation.md     # Multi-axis evaluation prompt template
+│           └── synthesis.md      # Final assembly prompt template
+├── tests/
+│   ├── test_auditor.py           # Convergence detection tests
+│   ├── test_context.py           # Context window management tests
+│   ├── test_cost.py              # Cost tracking tests
+│   ├── test_profiles.py          # Profile loading tests
+│   └── test_loop.py              # Integration tests (mocked LLM)
+├── docs/
+│   ├── spec-v2.md                # Design specification
+│   ├── research-manifest.md      # Curated bookmark research
+│   └── research-synthesis.md     # Research extraction + synthesis
+├── pyproject.toml
+└── README.md
 ```
