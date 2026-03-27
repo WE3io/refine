@@ -7,7 +7,10 @@ the refinement style defined in the profile (spec §5.3).
 
 from __future__ import annotations
 
+import structlog
 from jinja2 import Environment
+
+logger = structlog.get_logger()
 
 from refine.engine.llm import call_llm_text
 from refine.engine.templates import render_template
@@ -43,6 +46,12 @@ async def generate_sub_task(
         decomposition_summary=decomposition.summary,
         sub_tasks=sub_tasks_summary,
         current_sub_task=f"**{sub_task.title}**: {sub_task.description}",
+    )
+
+    logger.debug(
+        "generation_prompt_assembled",
+        sub_task_id=sub_task.id,
+        rendered_prompt_chars=len(rendered),
     )
 
     return await call_llm_text(

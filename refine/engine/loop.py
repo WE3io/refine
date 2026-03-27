@@ -78,6 +78,16 @@ class ProgressCallback:
     ) -> None:
         pass
 
+    def on_budget_exceeded(
+        self, spent_usd: float, budget_usd: float, estimated_next_usd: float
+    ) -> bool:
+        """Called when the budget would be exceeded by the next operation.
+
+        Returns True to continue over budget, False to stop.
+        Default: stop (safe behaviour for non-interactive contexts).
+        """
+        return False
+
     def on_synthesis_start(self) -> None:
         pass
 
@@ -197,9 +207,19 @@ async def run_loop(
                 profile.models.generation.max_tokens,
             )
             if not cost_tracker.can_afford(est_cost):
-                raise BudgetExhaustedError(
-                    cost_tracker.total_usd, budget, iteration
+                user_continue = progress.on_budget_exceeded(
+                    spent_usd=cost_tracker.total_usd,
+                    budget_usd=budget,
+                    estimated_next_usd=est_cost,
                 )
+                if user_continue:
+                    # Lift the budget ceiling so the loop can proceed
+                    cost_tracker.budget_usd = cost_tracker.total_usd + est_cost * 2
+                    logger.info("budget_override_accepted", new_budget=cost_tracker.budget_usd)
+                else:
+                    raise BudgetExhaustedError(
+                        cost_tracker.total_usd, budget, iteration
+                    )
 
             if iteration == 1:
                 # Initial generation
@@ -308,6 +328,18 @@ async def run_loop(
         result.iterations_completed = iteration
 
         if verdict.decision == Decision.STOP:
+            # If stopping due to budget, give the user a chance to continue
+            if verdict.reason == "budget_exhausted":
+                user_continue = progress.on_budget_exceeded(
+                    spent_usd=cost_tracker.total_usd,
+                    budget_usd=budget,
+                    estimated_next_usd=est_next_cost,
+                )
+                if user_continue:
+                    cost_tracker.budget_usd = cost_tracker.total_usd + est_next_cost * 2
+                    logger.info("budget_override_accepted", new_budget=cost_tracker.budget_usd)
+                    continue  # skip the break, proceed to next iteration
+
             trace.termination_reason = TerminationReason(verdict.reason)
             break
 

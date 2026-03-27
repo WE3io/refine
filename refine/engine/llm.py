@@ -58,8 +58,26 @@ async def _call_claude_cli(
     prompt: str,
     model: str,
     max_tokens: int,
+    phase: str = "",
+    iteration: int | None = None,
 ) -> tuple[str, int, int, float]:
     """Call `claude -p` and return (text, input_tokens, output_tokens, cost_usd)."""
+    prompt_bytes = prompt.encode()
+    prompt_char_len = len(prompt)
+    prompt_byte_len = len(prompt_bytes)
+
+    logger.debug(
+        "claude_cli_request",
+        phase=phase,
+        iteration=iteration,
+        model=model,
+        max_tokens=max_tokens,
+        prompt_chars=prompt_char_len,
+        prompt_bytes=prompt_byte_len,
+        prompt_first_200=prompt[:200],
+        prompt_last_200=prompt[-200:],
+    )
+
     cmd = [
         "claude", "-p",
         "--output-format", "json",
@@ -74,18 +92,36 @@ async def _call_claude_cli(
     )
     try:
         stdout, stderr = await asyncio.wait_for(
-            proc.communicate(prompt.encode()),
+            proc.communicate(prompt_bytes),
             timeout=300,  # 5 min — generous but not infinite
         )
     except asyncio.TimeoutError:
         proc.kill()
         raise RuntimeError("claude -p timed out after 300s")
 
-    if proc.returncode != 0:
-        raise RuntimeError(f"claude -p exited {proc.returncode}: {stderr.decode()}")
+    stderr_text = stderr.decode()
+    if stderr_text:
+        logger.debug(
+            "claude_cli_stderr",
+            phase=phase,
+            iteration=iteration,
+            stderr=stderr_text[:500],
+        )
 
-    data = json.loads(stdout.decode())
+    if proc.returncode != 0:
+        raise RuntimeError(f"claude -p exited {proc.returncode}: {stderr_text}")
+
+    raw_stdout = stdout.decode()
+    data = json.loads(raw_stdout)
+
     if data.get("is_error"):
+        logger.error(
+            "claude_cli_error_response",
+            phase=phase,
+            iteration=iteration,
+            raw_response_keys=list(data.keys()),
+            result_preview=str(data.get("result", ""))[:500],
+        )
         raise RuntimeError(f"claude -p error: {data.get('result', 'unknown')}")
 
     text = data.get("result", "")
@@ -93,6 +129,23 @@ async def _call_claude_cli(
     input_tokens = usage.get("input_tokens", 0) + usage.get("cache_read_input_tokens", 0)
     output_tokens = usage.get("output_tokens", 0)
     cost_usd = data.get("total_cost_usd", 0.0)
+    stop_reason = data.get("stop_reason", "unknown")
+
+    logger.debug(
+        "claude_cli_response",
+        phase=phase,
+        iteration=iteration,
+        model=model,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cost_usd=cost_usd,
+        stop_reason=stop_reason,
+        result_chars=len(text),
+        result_first_200=text[:200],
+        result_last_200=text[-200:] if len(text) > 200 else "",
+        usage_raw=usage,
+        response_keys=list(data.keys()),
+    )
 
     return text, input_tokens, output_tokens, cost_usd
 
@@ -156,6 +209,8 @@ async def call_llm_structured(
                     prompt=prompt + schema_hint,
                     model=model_config.model,
                     max_tokens=model_config.max_tokens,
+                    phase=phase,
+                    iteration=iteration,
                 )
                 duration = time.monotonic() - start_time
 
@@ -322,6 +377,8 @@ async def call_llm_text(
                     prompt=prompt,
                     model=model_config.model,
                     max_tokens=model_config.max_tokens,
+                    phase=phase,
+                    iteration=iteration,
                 )
                 duration = time.monotonic() - start_time
 

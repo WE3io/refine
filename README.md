@@ -88,12 +88,17 @@ refine "Evaluate this against current market conditions" --input business-plan.m
 # Set a strict budget
 refine "..." --max-budget-usd 1.00
 
+# Disable budget limit entirely — run until quality or iteration cap
+refine "..." --no-budget-limit
+
 # Limit to 1 iteration (generate + evaluate only, no refinement)
 refine "..." --max-iterations 1
 
 # Use a cheaper model for all phases
 refine "..." --model claude-haiku-4-5
 ```
+
+**Budget behaviour:** When the budget is about to be exceeded, the tool prompts you to continue or stop. If you continue, the budget ceiling is raised to cover the next operation. This avoids losing work mid-run while keeping cost visibility. Use `--no-budget-limit` to skip the prompt entirely.
 
 ### Options
 
@@ -105,9 +110,10 @@ refine "..." --model claude-haiku-4-5
 | `--output` | `-o` | Output file path (default: stdout) |
 | `--model` | `-m` | Override all models (e.g. `claude-haiku-4-5`) |
 | `--max-budget-usd` | | Override per-loop cost budget |
+| `--no-budget-limit` | | Disable budget cap (run until quality or iteration cap) |
 | `--max-iterations` | | Override maximum iteration count |
 | `--dry-run` | | Show decomposition and cost estimate without executing |
-| `--verbose` | `-v` | Show evaluation details during execution |
+| `--verbose` | `-v` | Show evaluation details and debug logging |
 | `--quiet` | `-q` | Suppress progress, output result only |
 | `--force` | | Skip pre-flight checks (input size warnings) |
 
@@ -166,7 +172,7 @@ Each run follows three phases:
 
 The loop terminates when:
 1. All quality axes meet their targets
-2. Cost budget is exhausted
+2. Cost budget is exhausted (you'll be prompted to continue or stop)
 3. Improvement plateaus for 2 consecutive iterations
 4. Maximum iterations reached
 

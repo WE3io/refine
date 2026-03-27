@@ -46,16 +46,21 @@ console = Console()
 err_console = Console(stderr=True)
 
 
-# Configure structlog for JSON output to file, human-readable to stderr
-structlog.configure(
-    processors=[
-        structlog.contextvars.merge_contextvars,
-        structlog.processors.add_log_level,
-        structlog.processors.TimeStamper(fmt="iso"),
-        structlog.dev.ConsoleRenderer(),
-    ],
-    wrapper_class=structlog.make_filtering_bound_logger(30),  # WARNING level
-)
+def _configure_logging(verbose: bool = False) -> None:
+    """Configure structlog. WARNING by default, DEBUG when --verbose."""
+    level = 10 if verbose else 30  # DEBUG=10, WARNING=30
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.processors.TimeStamper(fmt="iso"),
+            structlog.dev.ConsoleRenderer(),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(level),
+    )
+
+# Default to WARNING — reconfigured in main() if --verbose is passed
+_configure_logging(verbose=False)
 
 
 class RichProgressCallback(ProgressCallback):
@@ -111,6 +116,26 @@ class RichProgressCallback(ProgressCallback):
             self._print(f" [dim]├──[/dim] Verdict: [bold yellow]CONTINUE[/bold yellow] ({reason})")
         self._print(f" [dim]└──[/dim] Cost: ${cost_usd:.2f} / ${budget_usd:.2f}")
         self._print()
+
+    def on_budget_exceeded(
+        self, spent_usd: float, budget_usd: float, estimated_next_usd: float
+    ) -> bool:
+        """Prompt the user to continue over budget or stop."""
+        if self._quiet:
+            return False  # non-interactive mode — stop safely
+        self._console.print()
+        self._console.print(
+            f" [yellow]Budget exceeded:[/yellow] spent ${spent_usd:.2f} of "
+            f"${budget_usd:.2f} budget. Next iteration ~${estimated_next_usd:.2f}."
+        )
+        try:
+            answer = self._console.input(
+                " [bold]Continue over budget? [y/N]:[/bold] "
+            ).strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            self._console.print()
+            return False
+        return answer in ("y", "yes")
 
     def on_synthesis_start(self) -> None:
         self._print(f" [dim]Synthesis...[/dim]")
@@ -188,6 +213,10 @@ def refine(
         Optional[str],
         typer.Option("--model", "-m", help="Override all models (e.g. claude-haiku-4-5)"),
     ] = None,
+    no_budget_limit: Annotated[
+        bool,
+        typer.Option("--no-budget-limit", help="Disable budget cap (run until quality or iteration cap)"),
+    ] = False,
     force: Annotated[
         bool,
         typer.Option("--force", help="Skip pre-flight checks"),
@@ -201,6 +230,10 @@ def refine(
     if version:
         console.print(f"refine v{__version__}")
         raise typer.Exit()
+
+    # Reconfigure logging if verbose
+    if verbose:
+        _configure_logging(verbose=True)
 
     # Validate inputs
     if prompt is None and input_file is None:
@@ -257,6 +290,13 @@ def refine(
         console.print(Panel(header, style="bold"))
         console.print()
 
+    # Resolve budget
+    effective_budget = max_budget_usd
+    if no_budget_limit:
+        effective_budget = 999_999.0
+        if not quiet:
+            err_console.print(f"[dim]Budget limit disabled[/dim]")
+
     # Run the loop
     progress_cb = RichProgressCallback(console, quiet=quiet)
 
@@ -268,7 +308,7 @@ def refine(
                 profile=profile_config,
                 profile_dir=profile_dir,
                 tier=quality_tier,
-                budget_override=max_budget_usd,
+                budget_override=effective_budget,
                 max_iterations_override=max_iterations,
                 force=force,
                 progress=progress_cb,
