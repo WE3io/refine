@@ -16,23 +16,33 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
+## Configuration
+
+Copy the example environment file and add your keys:
+
+```bash
+cp .env.example .env
+```
+
+```env
+# Required: Anthropic API key
+ANTHROPIC_API_KEY=sk-ant-...
+
+# Optional: Pinboard token for research phase (see below)
+PINBOARD_TOKEN=username:TOKEN
+```
+
 ## Authentication
 
 `refine` resolves Anthropic credentials using a three-tier cascade:
 
 | Priority | Source | How it's used |
 |---|---|---|
-| 1 | `ANTHROPIC_API_KEY` | Standard PydanticAI agent |
+| 1 | `ANTHROPIC_API_KEY` in `.env` or environment | Standard PydanticAI agent |
 | 2 | `ANTHROPIC_AUTH_TOKEN` | PydanticAI via `AsyncAnthropic(auth_token=...)` |
 | 3 | `claude` CLI on PATH | Shells out to `claude -p` (uses Claude Code's own auth) |
 
 **Inside Claude Code / Claude Desktop:** auth is automatic — the tool detects the CLI and uses it as a fallback when no API key is set.
-
-**Standalone use with full model access:**
-
-```bash
-export ANTHROPIC_API_KEY="sk-ant-..."
-```
 
 ## Usage
 
@@ -53,14 +63,14 @@ refine "Pros and cons of Rust vs Go for CLI tools" --tier quick
 refine "Develop a market entry strategy for UK fintech" --tier thorough
 
 # Save to file
-refine "State of WebAssembly adoption in 2026" -o report.md
+refine "State of WebAssembly adoption in 2026" -o output/report.md
 ```
 
 ### Copywriting (copywriting profile)
 
 ```bash
 # Elevator pitch
-refine "Write a 100-word elevator pitch for Indstry, a B2B SaaS product that helps manufacturing companies track machine downtime" --profile copywriting
+refine "Write a 100-word elevator pitch for a B2B SaaS product" --profile copywriting
 
 # Multiple variants
 refine "Write 3 tagline variants for a fintech app targeting Gen Z: one punchy, one warm, one investor-facing" --profile copywriting
@@ -69,7 +79,7 @@ refine "Write 3 tagline variants for a fintech app targeting Gen Z: one punchy, 
 refine "Write a launch email subject line for our new API product" --profile copywriting --tier quick
 
 # High-stakes copy with more refinement passes
-refine "Write the hero copy for our Series B fundraise landing page" --profile copywriting --tier thorough -o hero-copy.md
+refine "Write the hero copy for our Series B fundraise landing page" --profile copywriting --tier thorough -o output/hero-copy.md
 ```
 
 ### Working with files
@@ -117,6 +127,58 @@ refine "..." --model claude-haiku-4-5
 | `--quiet` | `-q` | Suppress progress, output result only |
 | `--force` | | Skip pre-flight checks (input size warnings) |
 
+## Research phase (optional)
+
+Before running `refine` on a complex topic, you can optionally prime the prompt with curated research from your [Pinboard](https://pinboard.in) bookmarks. This requires the Pinboard MCP server and a valid token.
+
+### Setup
+
+```bash
+pip install pinboard-mcp-server
+```
+
+Add your Pinboard token to `.env`:
+
+```env
+PINBOARD_TOKEN=username:TOKEN
+```
+
+Add the MCP server to your Claude Code config (`.claude/settings.local.json`):
+
+```json
+{
+  "mcpServers": {
+    "pinboard": {
+      "command": "pinboard-mcp-server",
+      "env": {
+        "PINBOARD_TOKEN": "${PINBOARD_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+### Workflow
+
+The research phase is a manual step run inside Claude Code before invoking `refine`:
+
+1. **Map tags** — Call `listTags` to find tags relevant to your topic
+2. **Query bookmarks** — Call `listBookmarksByTags` for each relevant tag
+3. **Search keywords** — Call `searchBookmarks` for key phrases the tag approach might miss
+4. **Curate** — Deduplicate, rank by relevance, and save a manifest
+5. **Extract** — Fetch each URL, extract key ideas, and write a synthesis
+
+The curated research can then be passed to `refine` as input:
+
+```bash
+refine "Design a monetisation strategy for a two-sided marketplace" \
+  --input output/research-synthesis.md \
+  --tier thorough \
+  -o output/strategy.md
+```
+
+See `docs/research-manifest.md` and `docs/research-synthesis.md` for examples of this workflow's output.
+
 ## Profiles
 
 Profiles define what the tool evaluates, how it decomposes tasks, and what "good" looks like. Each profile ships with its own axes, prompt templates, and budget defaults.
@@ -161,11 +223,11 @@ Tiers adjust targets, iteration caps, and budgets relative to the profile's base
 
 Each run follows three phases:
 
-**1. Decomposition** — The prompt is broken into sub-tasks using a task-specific strategy (question tree for research, constraint mapping for solutions, etc.).
+**1. Decomposition** — The prompt is broken into sub-tasks using a task-specific strategy (question tree for research, constraint mapping for copywriting).
 
 **2. Iterative loop** — For each iteration:
 - **Generate** content for each sub-task (or refine from previous iteration)
-- **Evaluate** against multi-axis quality criteria (e.g. coverage, evidence quality, coherence, depth, actionability)
+- **Evaluate** against multi-axis quality criteria
 - **Audit** — deterministic check: all axes pass? budget left? diminishing returns? Continue or stop.
 
 **3. Synthesis** — Sub-task outputs are assembled into a coherent final document.
@@ -177,6 +239,8 @@ The loop terminates when:
 4. Maximum iterations reached
 
 ## Output
+
+All generated content should be saved to the `output/` directory (gitignored by default).
 
 The final output is markdown with a metadata block (HTML comment, non-rendering):
 
@@ -231,21 +295,23 @@ pytest tests/test_auditor.py   # just the convergence detector tests
 │   │   └── cost.py               # Cost tracking + pricing
 │   └── profiles/
 │       ├── deep-research/        # Research synthesis profile
-│       │   ├── profile.yaml      # Axes, models, budget, loop config
-│       │   └── *.md              # 5 prompt templates (decomposition, generation, evaluation, refinement, synthesis)
+│       │   ├── profile.yaml
+│       │   └── *.md              # 5 prompt templates
 │       └── copywriting/          # Short-form persuasive writing profile
 │           ├── profile.yaml
-│           └── *.md              # 5 prompt templates (same interface, different instructions)
+│           └── *.md              # 5 prompt templates
 ├── tests/
-│   ├── test_auditor.py           # Convergence detection tests
-│   ├── test_context.py           # Context window management tests
-│   ├── test_cost.py              # Cost tracking tests
-│   ├── test_profiles.py          # Profile loading tests
-│   └── test_loop.py              # Integration tests (mocked LLM)
 ├── docs/
 │   ├── spec-v2.md                # Design specification
 │   ├── research-manifest.md      # Curated bookmark research
 │   └── research-synthesis.md     # Research extraction + synthesis
+├── output/                       # Generated content (gitignored)
+├── .env.example                  # Environment template
 ├── pyproject.toml
+├── LICENSE
 └── README.md
 ```
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).

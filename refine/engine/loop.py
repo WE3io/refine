@@ -353,16 +353,33 @@ async def run_loop(
     # === PHASE 3: TEARDOWN — SYNTHESIS ===
     progress.on_synthesis_start()
 
-    synthesis_output, synthesis_record = await synthesise(
-        prompt=prompt,
-        decomposition=decomp_result,
-        sub_task_outputs=context_mgr.get_sub_task_outputs(),
-        final_evaluation=latest_evaluation,
-        profile=profile,
-        template_env=template_env,
-        cost_tracker=cost_tracker,
-    )
-    trace.synthesis_call = synthesis_record
+    try:
+        synthesis_output, synthesis_record = await synthesise(
+            prompt=prompt,
+            decomposition=decomp_result,
+            sub_task_outputs=context_mgr.get_sub_task_outputs(),
+            final_evaluation=latest_evaluation,
+            profile=profile,
+            template_env=template_env,
+            cost_tracker=cost_tracker,
+        )
+        trace.synthesis_call = synthesis_record
+    except Exception as synth_err:
+        logger.error("synthesis_failed", error=str(synth_err))
+        synthesis_output = ""
+
+    # Fallback: if synthesis returned empty, assemble raw sub-task outputs
+    if not synthesis_output.strip():
+        logger.warning(
+            "synthesis_empty_fallback",
+            msg="Synthesis returned empty output — using raw sub-task outputs",
+        )
+        parts = []
+        for sub_task in decomp_result.sub_tasks:
+            output = context_mgr.get_sub_task_outputs().get(sub_task.id, "")
+            if output.strip():
+                parts.append(f"## {sub_task.title}\n\n{output}")
+        synthesis_output = "\n\n---\n\n".join(parts)
 
     # === FINALISE ===
     completed_at = datetime.now(UTC)

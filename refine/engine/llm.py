@@ -131,6 +131,24 @@ async def _call_claude_cli(
     cost_usd = data.get("total_cost_usd", 0.0)
     stop_reason = data.get("stop_reason", "unknown")
 
+    # Guard: if output tokens were produced but result is empty, something went wrong
+    if output_tokens > 0 and not text.strip():
+        logger.error(
+            "claude_cli_empty_result_with_tokens",
+            phase=phase,
+            iteration=iteration,
+            output_tokens=output_tokens,
+            stop_reason=stop_reason,
+            result_repr=repr(text[:500]),
+            response_keys=list(data.keys()),
+            raw_stdout_length=len(raw_stdout),
+            raw_stdout_last_500=raw_stdout[-500:],
+        )
+        raise RuntimeError(
+            f"claude -p returned {output_tokens} output tokens but empty result "
+            f"(stop_reason={stop_reason}). Raw response keys: {list(data.keys())}"
+        )
+
     logger.debug(
         "claude_cli_response",
         phase=phase,

@@ -14,12 +14,15 @@ venv/
 .env
 .env.local
 
-# Refine runtime
+# Claude Code local settings (may contain API tokens)
+.claude/
+
+# Refine runtime logs and recovery state
 .refine/
 
-# Test / e2e outputs
-test-output*.md
-e2e-test-*.md
+# Output directory (generated content — keep .gitkeep only)
+output/*
+!output/.gitkeep
 
 # Pytest
 .pytest_cache/
